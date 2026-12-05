@@ -116,3 +116,11 @@ Direct pushes to `main` are denied by the harness proxy (HTTP 403). `dev` → PR
 
 - **Fix It:** `ClaudeScheduler.generateSolutions(changedAppt, conflicts)` → conflict resolution (moves only), text-parsed.
 - **Wish It:** Goal-driven rework (`src/wish.ts` + `WishComposer.tsx`). Structured NL composer (`WishRequest`: vacation/clearWindow/addRecurring/freeform + fields) keeps prompt compact. `generateWishSolutions` sends anonymized in-horizon schedule, asks **strict JSON ops** (move/add/remove/blackout). `parseWishSolutions` de-anonymizes **per-field** (never full string-replace → preserves ISO timestamps). `WishSolution` → `wishSolutionToDraft` (draft ops + blackouts): **Accept** commits all; **Customize** stages ops into draft tray (blackouts commit immediately). Pure logic unit-tested in `scripts/verify-wish.ts`. **AI safety:** Anonymization via anonymizer.ts + validation guard + token inspection. Compact appointment payload (id/start/end/type/client/tech/fixed/recur only).
+
+## Work tracking
+
+Work items for this repo live in the owner's private dev notebook in Notion, not in this repo.
+
+- **With the Notion connector:** before starting, search Notion for the page "Claude Index" and follow it. Find the work item (card `DEV-n`) and its approved spec revision. No approved spec, no development. Before the session ends, add one dated line to the item's Log and update its Next step.
+- **Without the Notion connector:** skip the Notion steps. If you were given a card number, name it in the pull request body.
+- Never put client or clinical data in Notion, issues, pull request titles or branch names. In public repos, keep titles and branch names neutral.

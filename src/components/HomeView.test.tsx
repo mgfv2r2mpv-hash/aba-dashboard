@@ -43,8 +43,8 @@ function setup(over: Partial<HomeViewProps> = {}) {
     onOpenActivity: vi.fn(),
     ...over,
   };
-  render(<HomeView {...props} />);
-  return props;
+  const { rerender } = render(<HomeView {...props} />);
+  return { ...props, rerender: (next: Partial<HomeViewProps>) => rerender(<HomeView {...props} {...next} />) };
 }
 
 const scrollSpy = vi.fn();
@@ -132,9 +132,24 @@ describe('HomeView with the CompliantBuild hero', () => {
     expect(screen.getByText('Checking compliance')).toBeInTheDocument();
   });
 
+  it('does not claim zero compliance flags in the ritual while compliance is pending', () => {
+    setup({ today: SUNDAY, now: SUNDAY, agenda: EMPTY_AGENDA, isCompliancePending: true });
+    expect(screen.getByRole('button', { name: /compliance flags still being checked/ })).toBeInTheDocument();
+    expect(screen.queryByText(/No open conflicts or compliance flags/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the trends window the user picked when the agenda changes the ritual', () => {
+    const view = setup({ today: TUESDAY, agenda: agendaWith([]) });
+    fireEvent.click(screen.getByRole('tab', { name: 'Month' }));
+    // Three open gaps move the ritual from midweek to the planning ritual.
+    view.rerender({ agenda: agendaWith([gap('a'), gap('b'), gap('c')]) });
+    expect(screen.getByText('Review the coming week')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Month' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('wires the gap actions and the Activity button through', () => {
     const props = setup({ agenda: agendaWith([gap('c9')]) });
-    fireEvent.click(screen.getByRole('button', { name: 'Fix' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix Client c9' }));
     expect(props.onMeetPace).toHaveBeenCalledWith('c9', 'behind');
     fireEvent.click(screen.getByRole('button', { name: /Activity/ }));
     expect(props.onOpenActivity).toHaveBeenCalledTimes(1);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, CSSProperties } from 'react';
+import { useId, useRef, useState, CSSProperties } from 'react';
 import type { ScheduleData } from '../types';
 import { computeHomeTrends, fmtSignedHours, PersonTrend, TrendWindow, TrendStatus } from '../caseModel';
 import { Avatar, Button, Input, SegmentedControl, StatusPill } from './ui';
@@ -7,7 +7,7 @@ import { buildRituals, pickRitual, type RitualAction } from '../rituals';
 import type { Agenda } from '../agenda';
 import { CompliantBuild } from './CompliantBuild';
 
-// HomeView — the practice-manager start screen. The CompliantBuild hero (target
+// HomeView: the practice-manager start screen. The CompliantBuild hero (target
 // meter, ordered gaps, and the one ritual that fits today), per-person trend
 // cards (pace vs actual vs projection from real appointment data), and a
 // client-tagged to-dos card that can spawn calendar sessions. All copy is
@@ -292,16 +292,17 @@ export function HomeView({ data, now, today, conflictCount, agenda, isCompliance
   // The ritual follows the real date, not the calendar's viewed date, because the
   // agenda it sits beside is always the current month.
   const ritualKey = pickRitual({ now: today ?? new Date(), openItems: conflictCount + flagCount });
-  const [win, setWin] = useState<'week' | 'month'>(ritualKey === 'friday' ? 'month' : 'week');
+  // Ritual-linked default window, set once on mount: Friday close-out looks at the
+  // month, else the week. Later ritual changes (a gap cleared, the cache built)
+  // never override the window the user picked.
+  const [win, setWin] = useState<'week' | 'month'>(() => (ritualKey === 'friday' ? 'month' : 'week'));
   const todosRef = useRef<HTMLDivElement>(null);
   const trendsRef = useRef<HTMLDivElement>(null);
 
-  // Ritual-linked default window: Friday close-out looks at the month; else the week.
-  useEffect(() => { setWin(ritualKey === 'friday' ? 'month' : 'week'); }, [ritualKey]);
-
   const trends = computeHomeTrends(data, now);
   const openTodos = todos.filter(t => !t.done).length;
-  const ritual = buildRituals(conflictCount, flagCount, openTodos)[ritualKey];
+  // While compliance is pending the flag count is unknown, not zero.
+  const ritual = buildRituals(conflictCount, isCompliancePending ? null : flagCount, openTodos)[ritualKey];
 
   // 'todos' and 'home' (the trends) navigate within Home; everything else
   // bubbles to the app shell.

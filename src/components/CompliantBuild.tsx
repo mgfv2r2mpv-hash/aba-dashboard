@@ -41,10 +41,6 @@ const KIND_LABEL: Record<GapKind, string> = {
   'over-served': 'Over the cap',
 };
 
-// The agenda already keeps the meter under 100 while a gap is open; this guards
-// a hand-built or stale agenda so the hero can never say 100% beside a gap.
-const METER_CEILING_WITH_GAPS = 99;
-
 const eyebrow: CSSProperties = {
   fontSize: 10.5, fontWeight: 800, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--sage-600)',
 };
@@ -66,19 +62,22 @@ function GapCard({ g, props }: { g: AgendaGap; props: CompliantBuildProps }) {
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', background: KIND_BG[g.kind], borderRadius: 'var(--radius-lg)', borderLeft: `4px solid ${KIND_COLOR[g.kind]}` }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-          <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>{g.name}</h3>
+          <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>{g.name}</span>
           <span style={{ fontSize: 10.5, fontWeight: 800, color: KIND_COLOR[g.kind], textTransform: 'uppercase', letterSpacing: '.05em' }}>{KIND_LABEL[g.kind]}</span>
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{g.detail}</div>
       </div>
-      <Button variant="secondary" size="sm" onClick={action.run}>{action.label}</Button>
+      <Button variant="secondary" size="sm" onClick={action.run} aria-label={`${action.label} ${g.name}`}>{action.label}</Button>
     </li>
   );
 }
 
+// The meter shows agenda.metPct as given. The agenda keeps it under 100 while
+// anything is off target, and only the over-cap switch (D2) decides whether an
+// over-served client still counts as off target beside its Trim card.
 function Meter({ agenda }: { agenda: Agenda }) {
   const left = agenda.gaps.length;
-  const pct = left > 0 ? Math.min(agenda.metPct, METER_CEILING_WITH_GAPS) : agenda.metPct;
+  const pct = agenda.metPct;
   return (
     <div style={{ margin: '14px 0 4px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
@@ -95,7 +94,7 @@ function Meter({ agenda }: { agenda: Agenda }) {
 
 function Status({ agenda, isPending }: { agenda: Agenda; isPending: boolean }) {
   const note = (text: string) => (
-    <div style={{ margin: '14px 0 4px', fontSize: 13.5, fontWeight: 700, color: 'var(--text-muted)' }}>{text}</div>
+    <div role="status" style={{ margin: '14px 0 4px', fontSize: 13.5, fontWeight: 700, color: 'var(--text-muted)' }}>{text}</div>
   );
   if (isPending) return note('Checking compliance');
   if (agenda.activeCount === 0) return note('No active cases or staff this month');

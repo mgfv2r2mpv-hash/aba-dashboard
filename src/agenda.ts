@@ -54,16 +54,45 @@ export interface Agenda {
    * The single "are we there yet" meter, 0–100: the share of ACTIVE entities
    * (clients + techs with hours this period) meeting their supervision target,
    * i.e. green ÷ (green + off-pace). 100 when nothing is active (a clean build
-   * has nothing left to be non-compliant about). Drives the P4 landing meter.
+   * has nothing left to be non-compliant about). Never 100 while an entity is
+   * off target: a rounded 100 shows as 99 until the last one is met. Drives the
+   * P4 landing meter.
    */
   metPct: number;
+  /** Clients and techs with hours this period (any status but gray): the meter's denominator. */
+  activeCount: number;
 }
 
 export const EMPTY_AGENDA: Agenda = {
   targetProgress: { red: 0, yellow: 0, attentionCount: 0 },
   gaps: [],
   metPct: 100,
+  activeCount: 0,
 };
+
+/**
+ * D2 on the DEV-107 spec, open and the user's call: does a client over the
+ * insurer cap count as ON target in the meter?
+ *
+ * false (today's rule): clientStatus returns yellow over the cap, so the client
+ * counts as off target. true (D2 a): the floor is met, so the client counts as
+ * on target, as CLAUDE.md's "insurer cap = display warning only" reads. Either
+ * way the over-served gap card (Trim) stays. Ruling D2 a is this one line.
+ */
+export const OVER_CAP_COUNTS_AS_MET = false;
+
+export interface AgendaOptions {
+  /** Defaults to OVER_CAP_COUNTS_AS_MET. Passed explicitly only by tests. */
+  overCapCountsAsMet?: boolean;
+}
+
+const METER_CEILING_WHILE_OFF_TARGET = 99;
+
+function meterPct(active: number, offTarget: number): number {
+  if (active === 0) return 100;
+  const pct = Math.round(((active - offTarget) / active) * 100);
+  return offTarget > 0 ? Math.min(pct, METER_CEILING_WHILE_OFF_TARGET) : pct;
+}
 
 /**
  * The single-pass core: per-entity compliance reports → typed gaps + counts.
@@ -77,7 +106,9 @@ export function agendaFromReports(
   clients: ClientCompliance[],
   techs: TechCompliance[],
   settings: CompanySettings,
+  options: AgendaOptions = {},
 ): Agenda {
+  const overCapCountsAsMet = options.overCapCountsAsMet ?? OVER_CAP_COUNTS_AS_MET;
   const clientTarget = settings.supervisionDirectHoursPercent || 5;
   const preferredPct = settings.supervisionPreferredMinPercent ?? 15;
   const maxPct = settings.supervisionMaxHoursPercent;
@@ -85,6 +116,7 @@ export function agendaFromReports(
   let red = 0;
   let yellow = 0;
   let active = 0; // entities with hours this period (green + off-pace), excludes gray
+  let overCap = 0; // over-cap clients: on target in the meter only under D2 a
 
   for (const r of clients) {
     const s = clientStatus(r, clientTarget, preferredPct, maxPct);
@@ -94,8 +126,9 @@ export function agendaFromReports(
     if (s === 'red') red++; else yellow++;
     const toGo = r.projected.hoursToGo;
     // A yellow client is only ever the over-insurer-cap case; red is below floor.
-    const overCap = s === 'yellow' && maxPct !== undefined && r.actual.pct > maxPct;
-    const detail = overCap
+    const isOverCap = s === 'yellow' && maxPct !== undefined && r.actual.pct > maxPct;
+    if (isOverCap) overCap++;
+    const detail = isOverCap
       ? `Supervision at ${r.actual.pct.toFixed(1)}% — over the ${maxPct}% insurer cap.`
       : `Projected ${r.projected.pct.toFixed(1)}% vs ${clientTarget}% floor — ${toGo.toFixed(1)}h to go this month.`;
     gaps.push({
@@ -126,8 +159,13 @@ export function agendaFromReports(
     return b.hoursToGo - a.hoursToGo;
   });
 
-  const metPct = active > 0 ? Math.round(((active - red - yellow) / active) * 100) : 100;
-  return { targetProgress: { red, yellow, attentionCount: red + yellow }, gaps, metPct };
+  const offTarget = red + yellow - (overCapCountsAsMet ? overCap : 0);
+  return {
+    targetProgress: { red, yellow, attentionCount: red + yellow },
+    gaps,
+    metPct: meterPct(active, offTarget),
+    activeCount: active,
+  };
 }
 
 /**

@@ -4,7 +4,7 @@ import type {
   ClientCompliance, ClientComplianceMetrics, TechCompliance, TechComplianceMetrics,
 } from './compliance';
 import type { ComplianceCache } from './complianceCache';
-import { computeAgenda, agendaFromReports, EMPTY_AGENDA, type AgendaGap } from './agenda';
+import { computeAgenda, agendaFromReports, EMPTY_AGENDA, OVER_CAP_COUNTS_AS_MET, type AgendaGap } from './agenda';
 
 // ── fixtures ─────────────────────────────────────────────────────────────────
 // clientStatus / techStatus only read the metric fields exercised below, and
@@ -62,7 +62,7 @@ const behindTech = (id: string, toGo = 1) => techReport(id, true, { company: 2, 
 describe('agendaFromReports — typed gaps', () => {
   it('produces an empty agenda when nothing is off pace', () => {
     const ok = clientReport('c1', { pct: 30, hoursToGo: 0 }, { pct: 30, hoursToGo: 0 });
-    expect(agendaFromReports([ok], [], settings())).toEqual(EMPTY_AGENDA);
+    expect(agendaFromReports([ok], [], settings())).toEqual({ ...EMPTY_AGENDA, activeCount: 1 });
   });
 
   it('labels a below-floor client as a "behind" red gap with the floor detail', () => {
@@ -148,6 +148,71 @@ describe('agenda meter (metPct)', () => {
     const gray = clientReport('gray', { pct: 0, hoursToGo: 0 }, { pct: 0, hoursToGo: 0 }, 0);
     // gray ignored → 1 green of 1 active = 100
     expect(agendaFromReports([greenClient('c1'), gray], [], settings()).metPct).toBe(100);
+  });
+});
+
+describe('agenda activeCount', () => {
+  it('is 0 in the empty agenda', () => {
+    expect(EMPTY_AGENDA.activeCount).toBe(0);
+  });
+
+  it('counts clients and techs with hours, on target or not, and excludes gray entities', () => {
+    const gray = clientReport('gray', { pct: 0, hoursToGo: 0 }, { pct: 0, hoursToGo: 0 }, 0);
+    const grayTech = techReport('tg', false, { company: 0 }, { company: 0 }, 0);
+    const agenda = agendaFromReports(
+      [greenClient('c1'), behindClient('c2'), overClient('c3'), gray],
+      [offPaceTech('t1'), grayTech],
+      settings(20),
+    );
+    expect(agenda.activeCount).toBe(4);
+  });
+});
+
+// On target under a 20% insurer cap: past the preferred band, under the cap.
+const inBandClient = (id: string) => clientReport(id, { pct: 17, hoursToGo: 0 }, { pct: 17, hoursToGo: 0 });
+
+describe('agenda meter, the over-cap rule (D2, the user\'s call)', () => {
+  it('keeps today\'s rule by default: an over-cap client counts as off target', () => {
+    expect(OVER_CAP_COUNTS_AS_MET).toBe(false);
+    const agenda = agendaFromReports([inBandClient('c1'), overClient('c2')], [], settings(20));
+    expect(agenda.metPct).toBe(50);
+  });
+
+  it('counts an over-cap client as on target when the rule is switched on (D2 a)', () => {
+    const agenda = agendaFromReports(
+      [inBandClient('c1'), overClient('c2')], [], settings(20), { overCapCountsAsMet: true },
+    );
+    expect(agenda.metPct).toBe(100);
+  });
+
+  it('keeps the over-served gap card under either rule', () => {
+    for (const overCapCountsAsMet of [false, true]) {
+      const agenda = agendaFromReports([overClient('c1')], [], settings(20), { overCapCountsAsMet });
+      expect(agenda.gaps).toHaveLength(1);
+      expect(agenda.gaps[0]).toMatchObject({ kind: 'over-served', status: 'yellow' });
+      expect(agenda.targetProgress.attentionCount).toBe(1);
+    }
+  });
+
+  it('still counts a below-floor client as off target with the rule switched on', () => {
+    const agenda = agendaFromReports(
+      [inBandClient('c1'), behindClient('c2')], [], settings(20), { overCapCountsAsMet: true },
+    );
+    expect(agenda.metPct).toBe(50);
+  });
+});
+
+describe('agenda meter, never 100 while an entity is off target', () => {
+  it('floors to 99 when rounding would show 100 with one entity off target', () => {
+    // 200 on target and 1 behind: 200/201 = 99.5%, which rounds to 100.
+    const greens = Array.from({ length: 200 }, (_, i) => greenClient(`g${i}`));
+    const agenda = agendaFromReports([...greens, behindClient('b1')], [], settings());
+    expect(agenda.metPct).toBe(99);
+  });
+
+  it('shows 100 when every active entity is on target', () => {
+    const greens = Array.from({ length: 200 }, (_, i) => greenClient(`g${i}`));
+    expect(agendaFromReports(greens, [], settings()).metPct).toBe(100);
   });
 });
 

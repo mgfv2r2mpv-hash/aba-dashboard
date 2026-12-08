@@ -3,26 +3,36 @@ import type { ScheduleData } from '../types';
 import { computeHomeTrends, fmtSignedHours, PersonTrend, TrendWindow, TrendStatus } from '../caseModel';
 import { Avatar, Button, Input, SegmentedControl, StatusPill } from './ui';
 import type { HomeTodo, NewHomeTodo } from '../hooks/useHomeTodos';
-import { buildRituals, type RitualKey, type RitualAction } from '../rituals';
+import { buildRituals, pickRitual, type RitualAction } from '../rituals';
+import type { Agenda } from '../agenda';
+import { CompliantBuild } from './CompliantBuild';
 
-// HomeView — the practice-manager start screen. A start-here ritual card, per-
-// person trend cards (pace vs actual vs projection from real appointment data),
-// and a client-tagged to-dos card that can spawn calendar sessions. All copy is
+// HomeView — the practice-manager start screen. The CompliantBuild hero (target
+// meter, ordered gaps, and the one ritual that fits today), per-person trend
+// cards (pace vs actual vs projection from real appointment data), and a
+// client-tagged to-dos card that can spawn calendar sessions. All copy is
 // sentence-case, even-toned, and PHI-free.
 
 export type { RitualKey, RitualAction } from '../rituals';
 
 export interface HomeViewProps {
   data: ScheduleData;
+  /** The calendar's viewed date: drives the trends window. */
   now?: Date;
+  /** The real current date: picks the ritual, since the agenda is always this month. */
+  today?: Date;
   conflictCount: number;
-  complianceFlagCount: number;
+  agenda: Agenda;
+  /** Compliance is still being computed; the hero shows a checking state. */
+  isCompliancePending: boolean;
   todos: HomeTodo[];
   onAddTodo: (todo: NewHomeTodo) => void;
   onStartSession: (todo: HomeTodo) => void;
   onGo: (action: RitualAction) => void;
   /** Hand a case-scoped "Fix pace with SAssi" request to the dock. */
-  onMeetPace?: (clientId: string, intent: 'behind' | 'over') => void;
+  onMeetPace: (clientId: string, intent: 'behind' | 'over') => void;
+  /** Open the compliance Issues view for a staff gap. */
+  onReviewStaff: () => void;
   /** Open the Activity log (committed changes + selective undo). */
   onOpenActivity?: () => void;
 }
@@ -277,22 +287,31 @@ function TodosCard({ data, todos, onAddTodo, onStartSession }: {
   );
 }
 
-export function HomeView({ data, now, conflictCount, complianceFlagCount, todos, onAddTodo, onStartSession, onGo, onMeetPace, onOpenActivity }: HomeViewProps) {
-  const [ritual, setRitual] = useState<RitualKey>('sunday');
-  const [win, setWin] = useState<'week' | 'month'>('week');
+export function HomeView({ data, now, today, conflictCount, agenda, isCompliancePending, todos, onAddTodo, onStartSession, onGo, onMeetPace, onReviewStaff, onOpenActivity }: HomeViewProps) {
+  const flagCount = agenda.targetProgress.attentionCount;
+  // The ritual follows the real date, not the calendar's viewed date, because the
+  // agenda it sits beside is always the current month.
+  const ritualKey = pickRitual({ now: today ?? new Date(), openItems: conflictCount + flagCount });
+  const [win, setWin] = useState<'week' | 'month'>(ritualKey === 'friday' ? 'month' : 'week');
   const todosRef = useRef<HTMLDivElement>(null);
+  const trendsRef = useRef<HTMLDivElement>(null);
 
   // Ritual-linked default window: Friday close-out looks at the month; else the week.
-  useEffect(() => { setWin(ritual === 'friday' ? 'month' : 'week'); }, [ritual]);
+  useEffect(() => { setWin(ritualKey === 'friday' ? 'month' : 'week'); }, [ritualKey]);
 
   const trends = computeHomeTrends(data, now);
   const openTodos = todos.filter(t => !t.done).length;
-  const rituals = buildRituals(conflictCount, complianceFlagCount, openTodos);
-  const R = rituals[ritual];
+  const ritual = buildRituals(conflictCount, flagCount, openTodos)[ritualKey];
 
-  // 'todos' navigates within Home; everything else bubbles to the app shell.
+  // 'todos' and 'home' (the trends) navigate within Home; everything else
+  // bubbles to the app shell.
   const go = (action: RitualAction) => {
     if (action === 'todos') { todosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (action === 'home') {
+      setWin('month');
+      trendsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     onGo(action);
   };
 
@@ -300,43 +319,18 @@ export function HomeView({ data, now, conflictCount, complianceFlagCount, todos,
     <div style={{ flex: 1, overflowY: 'auto', background: 'var(--sage-50)' }}>
       <div style={{ maxWidth: 1020, margin: '0 auto', padding: '26px 24px 60px' }}>
 
-        {/* Start here */}
-        <section style={{ background: 'var(--white)', border: '1px solid var(--sage-200)', borderRadius: 'var(--radius-2xl)', padding: '22px 24px', boxShadow: 'var(--shadow-sm)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--sage-600)' }}>Start here · {R.tag}</div>
-              <h2 style={{ margin: '3px 0 0', fontSize: 21, fontWeight: 800, color: 'var(--text-primary)' }}>{R.title}</h2>
-            </div>
-            <SegmentedControl
-              size="sm"
-              options={[{ value: 'sunday', label: 'Sunday' }, { value: 'midweek', label: 'Midweek' }, { value: 'friday', label: 'Friday' }]}
-              value={ritual}
-              onChange={(v) => setRitual(v as RitualKey)}
-            />
-            {onOpenActivity && (
-              <Button variant="ghost" size="sm" onClick={onOpenActivity} title="Committed changes & undo">
-                🕘 Activity
-              </Button>
-            )}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '16px 0' }}>
-            {R.items.map((it, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => go(it.action)}
-                style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '11px 14px', minHeight: 'var(--tap-target)', background: 'var(--sage-50)', border: '1px solid var(--sage-100)', borderRadius: 'var(--radius-lg)', cursor: 'pointer', fontSize: 13.5, color: 'var(--text-body)', fontFamily: 'var(--font-sans)', fontWeight: 600 }}
-              >
-                <span aria-hidden="true" style={{ fontSize: 15 }}>{it.icon}</span>{it.text}
-                <span aria-hidden="true" style={{ marginLeft: 'auto', color: 'var(--sage-500)' }}>→</span>
-              </button>
-            ))}
-          </div>
-          <Button variant="primary" size="lg" onClick={() => go(R.items[0].action)}>{R.cta}</Button>
-        </section>
+        <CompliantBuild
+          agenda={agenda}
+          isPending={isCompliancePending}
+          ritual={ritual}
+          onGo={go}
+          onMeetPace={onMeetPace}
+          onReviewStaff={onReviewStaff}
+          onOpenActivity={onOpenActivity}
+        />
 
         {/* Trends */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '26px 0 10px' }}>
+        <div ref={trendsRef} style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '26px 0 10px' }}>
           <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>This {win} — planned · delivered · pace</div>
           <div style={{ flex: 1 }} />
           <SegmentedControl

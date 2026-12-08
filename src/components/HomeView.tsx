@@ -3,14 +3,14 @@ import type { ScheduleData } from '../types';
 import { computeHomeTrends, fmtSignedHours, PersonTrend, TrendWindow, TrendStatus } from '../caseModel';
 import { Avatar, Button, Input, SegmentedControl, StatusPill } from './ui';
 import type { HomeTodo, NewHomeTodo } from '../hooks/useHomeTodos';
+import { buildRituals, type RitualKey, type RitualAction } from '../rituals';
 
 // HomeView — the practice-manager start screen. A start-here ritual card, per-
 // person trend cards (pace vs actual vs projection from real appointment data),
 // and a client-tagged to-dos card that can spawn calendar sessions. All copy is
 // sentence-case, even-toned, and PHI-free.
 
-export type RitualKey = 'sunday' | 'midweek' | 'friday';
-export type RitualAction = 'assistant' | 'week' | 'todos' | 'home';
+export type { RitualKey, RitualAction } from '../rituals';
 
 export interface HomeViewProps {
   data: ScheduleData;
@@ -40,8 +40,6 @@ const STATUS_BG: Record<TrendStatus, string> = {
   behind: 'var(--status-behind-bg)',
   over: 'var(--status-over-bg)',
 };
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Small labelled chip used for the direct card's two rates (% of auth, % of plan).
 const chipStyle = (color: string, bg: string): CSSProperties => ({
@@ -202,51 +200,6 @@ function PersonCard({ p, win, onFlag, onMeetPace }: {
       )}
     </div>
   );
-}
-
-// ── Ritual definitions (data-aware where cheap) ─────────────────────────────
-interface RitualItem { icon: string; text: string; action: RitualAction; }
-interface Ritual { tag: string; title: string; items: RitualItem[]; cta: string; }
-
-function buildRituals(conflicts: number, flags: number, openTodos: number): Record<RitualKey, Ritual> {
-  const open = conflicts + flags;
-  return {
-    sunday: {
-      tag: 'Sunday · 10 minutes',
-      title: 'Review the coming week',
-      items: [
-        {
-          icon: '⚠',
-          text: open > 0
-            ? `Clear ${plural(conflicts, 'conflict')} and ${plural(flags, 'compliance flag')}`
-            : 'No open conflicts or compliance flags',
-          action: 'assistant',
-        },
-        { icon: '📅', text: "Confirm the drafted week fits everyone's targets", action: 'week' },
-        { icon: '📈', text: 'Glance the month trends below', action: 'home' },
-      ],
-      cta: 'Start review',
-    },
-    midweek: {
-      tag: 'Anytime · 5 minutes',
-      title: 'Accommodate a request',
-      items: [
-        { icon: '💬', text: 'Ask SAssi to move or add a session', action: 'assistant' },
-        { icon: '☑', text: `${plural(openTodos, 'to-do')} open — one can become a session`, action: 'todos' },
-      ],
-      cta: 'Ask SAssi',
-    },
-    friday: {
-      tag: 'Friday · 10 minutes',
-      title: 'Close out the week',
-      items: [
-        { icon: '📋', text: 'Review past sessions still marked scheduled', action: 'week' },
-        { icon: '🔁', text: 'Convert delivered sessions to completed', action: 'week' },
-        { icon: '📈', text: 'Check the month trends before the weekend', action: 'home' },
-      ],
-      cta: 'Start close-out',
-    },
-  };
 }
 
 // ── To-dos card ─────────────────────────────────────────────────────────────

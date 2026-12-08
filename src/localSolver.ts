@@ -55,6 +55,12 @@ export interface MeetPaceResult {
   blocked: string[];
 }
 
+/** The dock's note for a case-scoped request: a trim for 'over', a pace fix otherwise. */
+export function meetPaceRequestLabel(caseName: string | undefined, intent: 'behind' | 'over'): string {
+  const who = caseName ?? 'this case';
+  return intent === 'over' ? `Trim ${who}'s over-served supervision` : `Fix ${who}'s pace`;
+}
+
 const ymd = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 

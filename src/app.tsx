@@ -12,7 +12,7 @@ import ActivityLog from './components/ActivityLog';
 import CommitToast from './components/CommitToast';
 import UndoPreview from './components/UndoPreview';
 import CaptureChip from './components/CaptureChip';
-import { solveMeetPace } from './localSolver';
+import { solveMeetPace, meetPaceRequestLabel } from './localSolver';
 import { buildDossier, type Dossier } from './dossier';
 import Calendar from './components/Calendar';
 import { conflictKey } from './components/ConflictPanel';
@@ -2038,11 +2038,11 @@ export default function App() {
     return solutions.slice(0, 3);
   };
 
-  const openMeetPace = (clientId: string, _intent: 'behind' | 'over') => {
+  const openMeetPace = (clientId: string, intent: 'behind' | 'over') => {
     if (!scheduleData) return;
     meetPaceTokenRef.current += 1;
     const client = scheduleData.clients.find(c => c.id === clientId);
-    setMeetPaceSeed({ clientId, label: `Fix ${client?.name ?? 'this case'}'s pace`, token: meetPaceTokenRef.current });
+    setMeetPaceSeed({ clientId, label: meetPaceRequestLabel(client?.name, intent), token: meetPaceTokenRef.current });
     // Surface the dock on whichever presentation this width uses (the column is
     // already on screen on the Home view at ≥1024).
     if (dockMode === 'sheet') setDockSheetOpen(true);
@@ -2433,12 +2433,14 @@ export default function App() {
                   data={scheduleData}
                   now={viewDate}
                   conflictCount={activeConflicts.length}
-                  complianceFlagCount={attentionCount}
+                  agenda={agenda}
+                  isCompliancePending={!compCache}
                   todos={homeTodos.todos}
                   onAddTodo={homeTodos.add}
                   onStartSession={startSessionFromTodo}
                   onGo={homeGo}
                   onMeetPace={openMeetPace}
+                  onReviewStaff={() => { setCcInitialTab('issues'); setView('compliance'); }}
                   onOpenActivity={() => setShowActivity(true)}
                 />
               </React.Suspense>

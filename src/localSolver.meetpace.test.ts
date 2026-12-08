@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type {
   Appointment, Authorization, Client, Technician, ScheduleData, CompanySettings, TimeWindow,
 } from './types';
-import { solveMeetPace } from './localSolver';
+import { solveMeetPace, meetPaceRequestLabel } from './localSolver';
 
 // Calendar reference: 2026-06-15 is a Monday. "now" = Mon 08:00, so the whole
 // Mon–Sun week (the placement horizon) is in the future.
@@ -158,5 +158,21 @@ describe('solveMeetPace — over-served trim', () => {
     expect(r.intent).toBe('over');
     expect(r.hrsTrimmed).toBeGreaterThan(0);
     expect(r.solution.ops.some(o => o.op === 'remove' || o.op === 'move')).toBe(true);
+  });
+});
+
+describe('meetPaceRequestLabel', () => {
+  it('labels a behind request as a pace fix', () => {
+    expect(meetPaceRequestLabel('Client A', 'behind')).toBe("Fix Client A's pace");
+  });
+
+  it('labels an over request as a trim, not a pace fix', () => {
+    const label = meetPaceRequestLabel('Client A', 'over');
+    expect(label).toBe("Trim Client A's over-served supervision");
+    expect(label).not.toMatch(/^Fix/);
+  });
+
+  it('falls back to "this case" without a name', () => {
+    expect(meetPaceRequestLabel(undefined, 'over')).toBe("Trim this case's over-served supervision");
   });
 });

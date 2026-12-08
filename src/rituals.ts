@@ -1,7 +1,7 @@
 // Weekly ritual tools (the Sunday plan, midweek accommodate and Friday close-out
 // cards) plus the context-aware picker that folds the old static 3-ritual
-// selector into ONE ritual that matches where the BCBA is in the week AND in the
-// build's progress. The P4 landing shows only the picked ritual; HomeView (until
+// selector into ONE ritual that matches where the analyst is in the week AND in
+// the build's progress. The P4 landing shows only the picked ritual; HomeView (until
 // it's retired) still builds all three.
 
 export type RitualKey = 'sunday' | 'midweek' | 'friday';
@@ -22,20 +22,25 @@ export interface Ritual {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function buildRituals(conflicts: number, flags: number, openTodos: number): Record<RitualKey, Ritual> {
-  const open = conflicts + flags;
+// The Sunday "clear" line. A null flag count means compliance is still being
+// checked, so the line names only the conflicts and says the flags are pending.
+function clearLine(conflicts: number, flags: number | null): string {
+  if (flags === null) {
+    const lead = conflicts > 0 ? `Clear ${plural(conflicts, 'conflict')}` : 'No open conflicts';
+    return `${lead}; compliance flags still being checked`;
+  }
+  return conflicts + flags > 0
+    ? `Clear ${plural(conflicts, 'conflict')} and ${plural(flags, 'compliance flag')}`
+    : 'No open conflicts or compliance flags';
+}
+
+export function buildRituals(conflicts: number, flags: number | null, openTodos: number): Record<RitualKey, Ritual> {
   return {
     sunday: {
       tag: 'Sunday · 10 minutes',
       title: 'Review the coming week',
       items: [
-        {
-          icon: '⚠',
-          text: open > 0
-            ? `Clear ${plural(conflicts, 'conflict')} and ${plural(flags, 'compliance flag')}`
-            : 'No open conflicts or compliance flags',
-          action: 'assistant',
-        },
+        { icon: '⚠', text: clearLine(conflicts, flags), action: 'assistant' },
         { icon: '📅', text: "Confirm the drafted week fits everyone's targets", action: 'week' },
         { icon: '📈', text: 'Glance the month trends below', action: 'home' },
       ],
@@ -63,7 +68,7 @@ export function buildRituals(conflicts: number, flags: number, openTodos: number
   };
 }
 
-// A pile of unresolved conflict/pace work pulls the BCBA toward the planning
+// A pile of unresolved conflict/pace work pulls the analyst toward the planning
 // ritual regardless of the day: there's a week to clear before anything else.
 export const RITUAL_PLAN_THRESHOLD = 3;
 

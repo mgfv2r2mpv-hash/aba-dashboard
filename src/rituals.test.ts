@@ -48,3 +48,14 @@ describe('buildRituals', () => {
     expect(r.sunday.items[0].text).toBe('No open conflicts or compliance flags');
   });
 });
+
+describe('buildRituals while compliance is pending', () => {
+  it('does not claim zero compliance flags while they are still being checked', () => {
+    const r = buildRituals(0, null, 0);
+    expect(r.sunday.items[0].text).toBe('No open conflicts; compliance flags still being checked');
+  });
+
+  it('still names the open conflicts', () => {
+    expect(buildRituals(2, null, 0).sunday.items[0].text).toBe('Clear 2 conflicts; compliance flags still being checked');
+  });
+});

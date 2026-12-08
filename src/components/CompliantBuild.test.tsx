@@ -57,11 +57,12 @@ describe('CompliantBuild, the meter', () => {
     expect(screen.getByText('1 gap left')).toBeInTheDocument();
   });
 
-  it('never shows 100% while a gap is left', () => {
-    // A stale or hand-built agenda that claims 100 with a gap still open.
-    setup({ agenda: agendaOf([behindClient], 100, 200) });
-    expect(screen.queryByText('100%')).not.toBeInTheDocument();
-    expect(screen.getByText('99%')).toBeInTheDocument();
+  it('shows the agenda\'s metPct as given, so the over-cap switch alone decides 100% beside a Trim card', () => {
+    // Under D2 a an over-cap client is on target (metPct 100) and keeps its Trim card.
+    setup({ agenda: agendaOf([overClient], 100, 1) });
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.getByText('1 gap left')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trim Client B' })).toBeInTheDocument();
   });
 });
 
@@ -69,20 +70,20 @@ describe('CompliantBuild, gap cards', () => {
   it('renders gap cards in agenda order with Fix, Trim and Review labels', () => {
     setup();
     const cards = screen.getAllByRole('listitem');
-    expect(cards.map(c => within(c).getByRole('heading').textContent)).toEqual(['Client A', 'Tech A', 'Client B', 'Tech B']);
+    expect(cards.map(c => within(c).getByRole('button').getAttribute('aria-label')))
+      .toEqual(['Fix Client A', 'Review Tech A', 'Trim Client B', 'Review Tech B']);
     expect(cards.map(c => within(c).getByRole('button').textContent)).toEqual(['Fix', 'Review', 'Trim', 'Review']);
     expect(within(cards[2]).getByText('Client B detail')).toBeInTheDocument();
   });
 
   it('Fix calls onMeetPace with behind, Trim with over, Review calls onReviewStaff', () => {
     const props = setup();
-    const cards = screen.getAllByRole('listitem');
-    fireEvent.click(within(cards[0]).getByRole('button', { name: 'Fix' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix Client A' }));
     expect(props.onMeetPace).toHaveBeenLastCalledWith('c1', 'behind');
-    fireEvent.click(within(cards[2]).getByRole('button', { name: 'Trim' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trim Client B' }));
     expect(props.onMeetPace).toHaveBeenLastCalledWith('c2', 'over');
-    fireEvent.click(within(cards[1]).getByRole('button', { name: 'Review' }));
-    fireEvent.click(within(cards[3]).getByRole('button', { name: 'Review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review Tech A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review Tech B' }));
     expect(props.onReviewStaff).toHaveBeenCalledTimes(2);
     expect(props.onMeetPace).toHaveBeenCalledTimes(2);
   });
@@ -115,9 +116,16 @@ describe('CompliantBuild, empty states', () => {
 
   it('shows a checking state, not all clear, while compliance is pending', () => {
     setup({ agenda: EMPTY_AGENDA, isPending: true });
-    expect(screen.getByText('Checking compliance')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Checking compliance');
     expect(screen.queryByText('All clear')).not.toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('hides the meter and gap cards while pending, even with a stale agenda that has gaps', () => {
+    setup({ agenda: agendaOf([behindClient, overClient], 50, 4), isPending: true });
+    expect(screen.getByText('Checking compliance')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
   });
 
   it('with no active entities it says none are active, not all clear', () => {

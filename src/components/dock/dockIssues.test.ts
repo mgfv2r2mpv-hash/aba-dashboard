@@ -14,7 +14,7 @@ const conflict = (
 // Counts without gaps — the defensive "mid-rebuild" snapshot the dock still
 // collapses into a single aggregate card.
 const progressOnly = (red: number, yellow: number): Agenda =>
-  ({ gaps: [], targetProgress: { red, yellow, attentionCount: red + yellow } });
+  ({ gaps: [], targetProgress: { red, yellow, attentionCount: red + yellow }, metPct: 100 });
 
 // A consistent agenda whose counts derive from its gaps (the real invariant).
 const agenda = (gaps: AgendaGap[]): Agenda => ({
@@ -24,6 +24,7 @@ const agenda = (gaps: AgendaGap[]): Agenda => ({
     yellow: gaps.filter(g => g.status === 'yellow').length,
     attentionCount: gaps.length,
   },
+  metPct: gaps.length ? 0 : 100,
 });
 
 describe('buildDockIssues', () => {

@@ -119,6 +119,38 @@ describe('agendaFromReports — typed gaps', () => {
   });
 });
 
+// A green (on-target) client: above the preferred band, projected there too.
+const greenClient = (id: string) => clientReport(id, { pct: 30, hoursToGo: 0 }, { pct: 30, hoursToGo: 0 });
+
+describe('agenda meter (metPct)', () => {
+  it('is 100 when nothing is active', () => {
+    expect(agendaFromReports([], [], settings()).metPct).toBe(100);
+    const gray = clientReport('c1', { pct: 0, hoursToGo: 0 }, { pct: 0, hoursToGo: 0 }, 0);
+    expect(agendaFromReports([gray], [], settings()).metPct).toBe(100);
+  });
+
+  it('is 100 when every active entity meets target', () => {
+    expect(agendaFromReports([greenClient('c1'), greenClient('c2')], [], settings()).metPct).toBe(100);
+  });
+
+  it('is the share of active entities on target (green ÷ active), rounded', () => {
+    // 1 green + 1 behind → 1/2 = 50%
+    expect(agendaFromReports([greenClient('c1'), behindClient('c2')], [], settings()).metPct).toBe(50);
+    // 2 green + 1 off-pace tech → 2/3 ≈ 67%
+    expect(agendaFromReports([greenClient('c1'), greenClient('c2')], [offPaceTech('t1')], settings()).metPct).toBe(67);
+  });
+
+  it('is 0 when every active entity is off pace', () => {
+    expect(agendaFromReports([behindClient('c1')], [behindTech('t1')], settings()).metPct).toBe(0);
+  });
+
+  it('excludes gray (no-hours) entities from the meter denominator', () => {
+    const gray = clientReport('gray', { pct: 0, hoursToGo: 0 }, { pct: 0, hoursToGo: 0 }, 0);
+    // gray ignored → 1 green of 1 active = 100
+    expect(agendaFromReports([greenClient('c1'), gray], [], settings()).metPct).toBe(100);
+  });
+});
+
 describe('computeAgenda — cache wrapper', () => {
   const data = { settings: settings(20) } as ScheduleData;
 

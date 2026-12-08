@@ -50,11 +50,19 @@ export interface Agenda {
   targetProgress: TargetProgress;
   /** Red/yellow entities, worst-first: red before yellow, client before tech, bigger deficit first. */
   gaps: AgendaGap[];
+  /**
+   * The single "are we there yet" meter, 0–100: the share of ACTIVE entities
+   * (clients + techs with hours this period) meeting their supervision target,
+   * i.e. green ÷ (green + off-pace). 100 when nothing is active (a clean build
+   * has nothing left to be non-compliant about). Drives the P4 landing meter.
+   */
+  metPct: number;
 }
 
 export const EMPTY_AGENDA: Agenda = {
   targetProgress: { red: 0, yellow: 0, attentionCount: 0 },
   gaps: [],
+  metPct: 100,
 };
 
 /**
@@ -76,9 +84,12 @@ export function agendaFromReports(
   const gaps: AgendaGap[] = [];
   let red = 0;
   let yellow = 0;
+  let active = 0; // entities with hours this period (green + off-pace), excludes gray
 
   for (const r of clients) {
     const s = clientStatus(r, clientTarget, preferredPct, maxPct);
+    if (s === 'gray') continue;
+    active++;
     if (s !== 'red' && s !== 'yellow') continue;
     if (s === 'red') red++; else yellow++;
     const toGo = r.projected.hoursToGo;
@@ -95,6 +106,8 @@ export function agendaFromReports(
 
   for (const r of techs) {
     const s = techStatus(r);
+    if (s === 'gray') continue;
+    active++;
     if (s !== 'red' && s !== 'yellow') continue;
     if (s === 'red') red++; else yellow++;
     const toGo = Math.max(r.projected.companyHoursToGo, r.tech.isRBT ? (r.projected.bacbHoursToGo ?? 0) : 0);
@@ -113,7 +126,8 @@ export function agendaFromReports(
     return b.hoursToGo - a.hoursToGo;
   });
 
-  return { targetProgress: { red, yellow, attentionCount: red + yellow }, gaps };
+  const metPct = active > 0 ? Math.round(((active - red - yellow) / active) * 100) : 100;
+  return { targetProgress: { red, yellow, attentionCount: red + yellow }, gaps, metPct };
 }
 
 /**

@@ -276,7 +276,11 @@ console.log('no-authorization: a skipped case is named honestly, never silently'
   check('both authless cases emit a no-authorization block', noAuthBlocks.length === 2
     && noAuthBlocks.some(b => b.clientId === 'c-none') && noAuthBlocks.some(b => b.clientId === 'c-empty'),
     JSON.stringify(noAuthBlocks.map(b => b.clientId)));
-  check('the missing-auth detail points at Caseload → Auths', noAuthBlocks.every(b => b.detail.includes('Caseload → Auths')));
+  // The app and the portal keep authorizations in different places, so the engine names
+  // the record to fix and leaves the route to each surface (BuildResultPanel's noAuthStep).
+  check('the missing-auth detail names the authorization to fix, not one app\'s menu',
+    noAuthBlocks.every(b => /(set one on the|add an) authorization/.test(b.detail) && !b.detail.includes('→')),
+    JSON.stringify(noAuthBlocks.map(b => b.detail)));
   check('the two variants explain differently (no auth vs no weekly rate)',
     noAuthBlocks.find(b => b.clientId === 'c-none')!.detail.includes('no authorization')
     && noAuthBlocks.find(b => b.clientId === 'c-empty')!.detail.includes('no weekly direct hours'));

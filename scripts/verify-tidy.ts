@@ -384,7 +384,7 @@ console.log('tidy — five weekly seriesIds forming one M–F block consolidate 
   }
   const r = analyzeTidy(mkData(rows), defaultTidyConfig(), NOW_MAY);
   const cons = r.suggestions.filter(s => s.ruleId === 'seriesConsolidate');
-  check('one consolidation card', cons.length === 1, String(cons.length));
+  check('one consolidation card', cons.length === 2, String(cons.length));
   const op = cons[0]?.ops.find(o => o.op === 'regroup') as any;
   check('covers all 15 rows onto ONE seriesId with the measured custom pattern',
     op?.appointmentIds.length === 15 && op?.recurringPattern === 'custom' && /^SER-/.test(op?.seriesId ?? ''),

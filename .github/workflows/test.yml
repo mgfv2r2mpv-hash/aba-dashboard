@@ -99,14 +99,35 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+  # The scheduler rules (Tidy, the builder, series edits, travel, PTO, migrations) are
+  # checked by scripts/verify-*.ts. vitest does not pick those up, so they run here.
+  verify-scripts:
+    runs-on: ubuntu-latest
+    name: Verify Scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run verify scripts
+        run: npm run verify
+        env:
+          TZ: America/New_York
+
   test-summary:
-    needs: [unit-tests, e2e-tests]
+    needs: [unit-tests, e2e-tests, verify-scripts]
     runs-on: ubuntu-latest
     if: always()
     steps:
+      # verify-scripts must have succeeded: cancelled or skipped means nothing was checked.
       - name: Check test results
         run: |
-          if [ "${{ needs.unit-tests.result }}" = "failure" ] || [ "${{ needs.e2e-tests.result }}" = "failure" ]; then
+          if [ "${{ needs.unit-tests.result }}" = "failure" ] || [ "${{ needs.e2e-tests.result }}" = "failure" ] || [ "${{ needs.verify-scripts.result }}" != "success" ]; then
             echo "## @claude-test-failed" >> $GITHUB_STEP_SUMMARY
             echo "Tests did not pass. Review artifacts above." >> $GITHUB_STEP_SUMMARY
             exit 1

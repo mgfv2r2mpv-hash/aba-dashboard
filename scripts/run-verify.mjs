@@ -4,6 +4,9 @@
 //
 // Every script runs even after one goes red, so one log shows the whole picture.
 //
+// A pass needs exit 0 AND a summary line such as "12 passed, 0 failed". Exit 0 alone is
+// not proof: Node also exits 0 when a script stops early on a promise that never settles.
+//
 // verify-skip.json names scripts that are red because the PRODUCT is wrong, each with
 // the card that tracks the bug: { "verify-example.ts": "DEV-123" }. Without it a known
 // bug would hold the suite red on dev and email an incident on every push. A script
@@ -21,6 +24,7 @@ const ROOT = dirname(SCRIPTS_DIR);
 const SKIP_FILE = 'verify-skip.json';
 const VERIFY_SCRIPT = /^verify-.*\.ts$/;
 const CARD_ID = /^DEV-\d+$/;
+const CLEAN_SUMMARY = /\b[1-9]\d* passed, 0 failed\b/;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 function findScripts(dir) {
@@ -54,8 +58,15 @@ function runScript(path) {
   const result = spawnSync('npx', ['--no-install', 'tsx', path], {
     cwd: ROOT, encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES,
   });
-  const ended = result.error?.message ?? (result.signal ? `killed by ${result.signal}` : `exit ${result.status}`);
-  return { passed: result.status === 0, ended, output: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+  const problem = problemWith(result);
+  return { passed: problem === null, problem, output: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+}
+
+function problemWith(result) {
+  if (result.error) return result.error.message;
+  if (result.signal) return `killed by ${result.signal}`;
+  if (result.status !== 0) return `exit ${result.status}`;
+  return CLEAN_SUMMARY.test(result.stdout) ? null : 'no summary line with checks passed and 0 failed';
 }
 
 function main() {
@@ -76,11 +87,12 @@ function main() {
       console.log(`PASS     ${name}`);
     } else {
       failed += 1;
-      console.log(`FAIL     ${name} (${result.ended})\n${result.output.trimEnd()}\n`);
+      console.log(`FAIL     ${name} (${result.problem})\n${result.output.trimEnd()}\n`);
     }
   }
 
   console.log(`\n${names.length} scripts: ${passed} passed, ${failed} failed, ${skips.size} skipped`);
+  if (passed + failed === 0) throw new Error('nothing ran, every script is skipped');
   return failed === 0 ? 0 : 1;
 }
 

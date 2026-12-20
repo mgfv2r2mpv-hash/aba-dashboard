@@ -151,7 +151,8 @@ export function withTechAvailability(technician: Technician): Technician {
 // Fill each record of a list. A list that is not an array, or an entry that is not a
 // record, passes through untouched, so a malformed file still loads without a throw.
 function fillEach<T>(list: T[], fill: (item: T) => T): T[] {
-  return Array.isArray(list) ? list.map(item => (item ? fill(item) : item)) : list;
+  if (!Array.isArray(list)) return list;
+  return list.map(item => (item && typeof item === 'object' && !Array.isArray(item) ? fill(item) : item));
 }
 
 // Centralize the "absent optional = []" defaults that are scattered through the

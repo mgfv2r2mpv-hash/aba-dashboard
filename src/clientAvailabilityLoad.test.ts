@@ -96,9 +96,10 @@ describe('a record saved before availability existed: loading', () => {
     const fromEnvelope = unwrapEnvelope(envelope(bare));
     expect(fromEnvelope.clients).toBeUndefined();
     expect(fromEnvelope.technicians).toBeUndefined();
-    const holed = unwrapEnvelope(envelope({ ...bare, clients: [null], technicians: [null] }));
-    expect(holed.clients).toStrictEqual([null]);
-    expect(holed.technicians).toStrictEqual([null]);
+    const notRecords = [null, 'text', 5, true, [1]];
+    const malformed = unwrapEnvelope(envelope({ ...bare, clients: notRecords, technicians: notRecords }));
+    expect(malformed.clients).toStrictEqual(notRecords);
+    expect(malformed.technicians).toStrictEqual(notRecords);
   });
 
   it('a present availability is kept as is', () => {

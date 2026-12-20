@@ -428,8 +428,8 @@ function intersectAvailability(
     const ivs = (windows || []).map(w => ({ start: toMin(w.start), end: toMin(w.end) })).filter(i => i.end > i.start);
     acc = acc === null ? ivs : intersect(acc, ivs);
   };
-  if (client) merge((client.availabilityWindows as any)[day]);
-  if (tech) merge((tech.availability as any)[day]);
+  if (client) merge((client.availabilityWindows as any)?.[day]);
+  if (tech) merge((tech.availability as any)?.[day]);
   if (useClinician) merge((data.settings.clinicianAvailability as any)?.[day]);
   return acc || [];
 }

@@ -365,7 +365,7 @@ export class ConstraintValidator {
       const tentativeNotes: string[] = [];
 
       if (technician) {
-        const windows: TimeWindow[] = ((technician.availability as any)[dayName] as TimeWindow[]) || [];
+        const windows: TimeWindow[] = ((technician.availability as any)?.[dayName] as TimeWindow[]) || [];
         const blackout = this.findBlackout(blackouts, 'technician', technician.id, dateStr)
           ?? this.syntheticHolidayBlackout('technician', technician.id, dateStr, holidayByDate);
         const status = this.partyStatus(windows, appStart, appEnd, blackout);
@@ -394,7 +394,7 @@ export class ConstraintValidator {
       }
 
       if (client) {
-        const windows: TimeWindow[] = ((client.availabilityWindows as any)[dayName] as TimeWindow[]) || [];
+        const windows: TimeWindow[] = ((client.availabilityWindows as any)?.[dayName] as TimeWindow[]) || [];
         const blackout = this.findBlackout(blackouts, 'client', client.id, dateStr)
           ?? this.syntheticHolidayBlackout('client', client.id, dateStr, holidayByDate);
         const status = this.partyStatus(windows, appStart, appEnd, blackout);

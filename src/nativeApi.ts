@@ -10,6 +10,7 @@
 import axios, { AxiosAdapter, InternalAxiosRequestConfig, AxiosResponse } from 'axios';
 import { ScheduleData } from './types';
 import { ConstraintValidator } from './constraintValidator';
+import { withClientAvailability } from './scheduleMigrations';
 let store: ScheduleData | null = null;
 
 // Deep-clone in/out so the store stays isolated from React state.
@@ -139,8 +140,9 @@ async function route(method: string, path: string, body: any): Promise<any> {
     const data = requireData();
     if (!body?.id || !body?.name) throw new HttpError('Client must have id and name');
     if (data.clients.some(c => c.id === body.id)) throw new HttpError('Client with that id already exists', 409);
-    data.clients.push(body);
-    return { success: true, client: body };
+    const client = withClientAvailability(body);
+    data.clients.push(client);
+    return { success: true, client };
   }
 
   if (m === 'POST' && path === '/api/admin/appointment') {

@@ -8,6 +8,7 @@ import { ScheduleData, Appointment } from './types';
 import { parseExcelFile } from './excelHandler';
 import { ConstraintValidator } from './constraintValidator';
 import { ExcelEncryption } from './encryption';
+import { withClientAvailability } from './scheduleMigrations';
 
 dotenv.config();
 
@@ -246,13 +247,14 @@ app.post('/api/admin/clients', express.json(), (req: Request, res: Response) => 
     if (!currentScheduleData) {
       return res.status(400).json({ error: 'No schedule loaded' });
     }
-    const client = req.body;
-    if (!client.id || !client.name) {
+    const body = req.body;
+    if (!body.id || !body.name) {
       return res.status(400).json({ error: 'Client must have id and name' });
     }
-    if (currentScheduleData.clients.some(c => c.id === client.id)) {
+    if (currentScheduleData.clients.some(c => c.id === body.id)) {
       return res.status(409).json({ error: 'Client with that id already exists' });
     }
+    const client = withClientAvailability(body);
     currentScheduleData.clients.push(client);
     res.json({ success: true, client });
   } catch (error: any) {

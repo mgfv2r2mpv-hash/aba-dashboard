@@ -135,13 +135,13 @@ function focusedConflicts(data: ScheduleData, weekStartMs: number[]): Conflict[]
       conflicts.push({ ids: [a.id], kind: 'blackout' });
       continue;
     }
-    const techBad = tech && !windowsCover((tech.availability as any)[day], s, e);
+    const techBad = tech && !windowsCover((tech.availability as any)?.[day], s, e);
     // Clients are only faulted when they HAVE windows that don't cover the slot.
     // A parent who can meet outside their scheduled availability makes an
     // out-of-window parent-training slot tentative (BCBA-confirm), not a hard
     // conflict — so the engine doesn't call it "no in-week solution".
     const ptOutsideOk = a.type === 'parent-training' && client?.parentAvailableOutsideSessions === true;
-    const clientWindows = client ? (client.availabilityWindows as any)[day] as TimeWindow[] : undefined;
+    const clientWindows = client ? (client.availabilityWindows as any)?.[day] as TimeWindow[] : undefined;
     const clientBad = !ptOutsideOk && clientWindows && clientWindows.length > 0 && !windowsCover(clientWindows, s, e);
     if (techBad || clientBad) conflicts.push({ ids: [a.id], kind: 'availability' });
   }
@@ -167,7 +167,7 @@ function tentativePtOutside(data: ScheduleData, weekStartMs: number[]): string[]
     const date = dateStrOf(a.startTime);
     if (blackouts.some(b => b.date === date && b.entityType === 'client' && b.entityId === client.id)) continue;
     const day = DAY_NAMES[new Date(a.startTime).getDay()];
-    const windows = (client.availabilityWindows as any)[day] as TimeWindow[];
+    const windows = (client.availabilityWindows as any)?.[day] as TimeWindow[];
     if (windows && windows.length > 0 && !windowsCover(windows, minutesOfDay(a.startTime), minutesOfDay(a.endTime))) {
       ids.push(a.id);
     }
@@ -203,7 +203,7 @@ export function tentativeTechCaseOutside(data: ScheduleData, weekStartMs: number
     // (while inside general availability) is tentative.
     const caseCovered = Array.isArray(caseWindows) && caseWindows.length > 0
       && caseWindows.some(w => s >= toMin(w.start) && e <= toMin(w.end));
-    if (windowsCover((tech.availability as any)[day], s, e) && !caseCovered) {
+    if (windowsCover((tech.availability as any)?.[day], s, e) && !caseCovered) {
       ids.push(a.id);
     }
   }

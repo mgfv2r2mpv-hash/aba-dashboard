@@ -11,7 +11,7 @@
 // This versions the STORAGE ENVELOPE, independent of ScheduleData.version
 // (which versioned the Excel sheet layout, SCHEMA_VERSION in excelHandler.ts).
 
-import { ScheduleData } from './types';
+import { Client, ScheduleData, Technician } from './types';
 import { resolveRefToId } from './entityRefs';
 import { normalizeRecurrenceFields } from './seriesProfile';
 
@@ -137,12 +137,31 @@ function upgrade(data: any, fromVersion: number): any {
   return out;
 }
 
+// A record saved before availability existed has no availability field. An empty one
+// means the same thing (no windows set), so every loaded record gets one.
+// A present value, even an empty one, is never replaced.
+export function withClientAvailability(client: Client): Client {
+  return { ...client, availabilityWindows: client.availabilityWindows ?? {} };
+}
+
+export function withTechAvailability(technician: Technician): Technician {
+  return { ...technician, availability: technician.availability ?? {} };
+}
+
+// Fill each record of a list. A list that is not an array, or an entry that is not a
+// record, passes through untouched, so a malformed file still loads without a throw.
+function fillEach<T>(list: T[], fill: (item: T) => T): T[] {
+  return Array.isArray(list) ? list.map(item => (item ? fill(item) : item)) : list;
+}
+
 // Centralize the "absent optional = []" defaults that are scattered through the
 // code so every read boundary yields a fully-shaped ScheduleData. Behavior-
 // preserving: the rest of the app already treats absent as [].
 function backfillDefaults(data: ScheduleData): ScheduleData {
   return {
     ...data,
+    clients: fillEach(data.clients, withClientAvailability),
+    technicians: fillEach(data.technicians, withTechAvailability),
     blackouts: data.blackouts ?? [],
     timeOff: data.timeOff ?? [],
     companyHolidays: data.companyHolidays ?? [],

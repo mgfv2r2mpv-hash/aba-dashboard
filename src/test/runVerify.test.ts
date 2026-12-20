@@ -12,7 +12,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RUNNER = join(ROOT, 'scripts', 'run-verify.mjs');
 const TIMEOUT_MS = 60_000;
 
-const GREEN = "console.log('quiet when green'); process.exit(0);\n";
+const GREEN = "console.log('ALL PASS: 3 passed, 0 failed'); process.exit(0);\n";
 const red = (message: string) => `console.log('${message}'); process.exit(1);\n`;
 
 let folder: string;
@@ -65,6 +65,37 @@ describe('the verify runner', () => {
     expect(code).toBe(1);
   }, TIMEOUT_MS);
 
+  it.each([
+    ['stops early and prints no summary', "console.log('started'); process.exit(0);\n"],
+    ['waits on a promise that never settles', "new Promise(() => {}).then(() => console.log('3 passed, 0 failed'));\n"],
+    ['checked nothing', "console.log('0 passed, 0 failed');\n"],
+    ['reports a failure', "console.log('10 passed, 1 failed');\n"],
+  ])('fails a script that exits 0 but %s', (_case, body) => {
+    write({ 'verify-a.ts': body, 'verify-skip.json': '{}' });
+    const { code, output } = run();
+    expect(output).toMatch(/FAIL\s+verify-a\.ts \(no summary line/);
+    expect(output).not.toContain('(exit 0)');
+    expect(code).toBe(1);
+  }, TIMEOUT_MS);
+
+  it('fails a script that is killed, even after a clean summary', () => {
+    write({
+      'verify-a.ts': "console.log('3 passed, 0 failed');\nprocess.kill(process.pid, 'SIGKILL');\nsetInterval(() => {}, 1000);\n",
+      'verify-skip.json': '{}',
+    });
+    const { code, output } = run();
+    expect(output).toMatch(/FAIL\s+verify-a\.ts/);
+    expect(code).toBe(1);
+  }, TIMEOUT_MS);
+
+  it('fails when every script is skipped, because nothing was checked', () => {
+    write({ 'verify-a.ts': GREEN, 'verify-skip.json': '{"verify-a.ts": "DEV-999"}' });
+    const { code, output } = run();
+    expect(output).toMatch(/SKIPPED\s+verify-a\.ts/);
+    expect(output).toContain('nothing ran');
+    expect(code).toBe(1);
+  }, TIMEOUT_MS);
+
   it('fails when it finds no scripts', () => {
     write({ 'verify-skip.json': '{}' });
     const { code, output } = run();
@@ -87,6 +118,7 @@ describe('the verify runner', () => {
   it.each([
     ['names a script that does not exist', '{"verify-gone.ts": "DEV-999"}', 'verify-gone.ts'],
     ['has an empty card id', '{"verify-a.ts": ""}', 'card id'],
+    ['has words in place of a card id', '{"verify-a.ts": "later"}', 'card id'],
     ['has something other than a card id', '{"verify-a.ts": true}', 'card id'],
     ['is not valid JSON', '{', 'verify-skip.json'],
     ['is not an object', '[]', 'verify-skip.json'],
@@ -107,6 +139,7 @@ describe('the Test Suite workflow', () => {
   it('runs the verify scripts in a job of their own, in the timezone they were written in', () => {
     expect(jobText('verify-scripts')).toContain('run: npm run verify');
     expect(jobText('verify-scripts')).toContain('TZ: America/New_York');
+    expect(jobText('verify-scripts')).toContain('timeout-minutes: 10');
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
     expect(pkg.scripts.verify).toBe('node scripts/run-verify.mjs');
   });
